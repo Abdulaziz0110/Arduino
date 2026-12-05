@@ -258,17 +258,28 @@ long readVoltMv(long vcc) {
   if (ra - rb > 40 || rb - ra > 40) return -1;     // pin osilib turibdi: tortish bilan qiymat o'zgardi
   return b * vcc / (16L * 1023L);
 }
-void voltCmd() {
+void voltCmd(byte k) {   // k=1: to'g'ridan-to'g'ri (5V gacha), k=2: 2 ta bir xil rezistorli bo'luvchi (10V gacha)
   long vcc = readVccMv();
   outMv(F("Nano 5V (USB): "), vcc);
   long sum = 0; byte n = 0;
   for (byte i = 0; i < 5; i++) {
     long v = readVoltMv(vcc);
+    if (v < 0 && k == 2) v = 0;
     if (v < 0) { out(F("A5 ga batareya ulanmagan (yoki 5V dan yuqori). Batareya (+) -> bej rezistor -> A5, (-) -> GND")); return; }
     sum += v; n++; delay(150);
   }
-  long v = sum / n;
+  long v = sum / n * k;
   outMv(F("Kuchlanish: "), v);
+  if (k == 2) {
+    if (v >= 10000) out(F("10 V ga yaqin - chegara! Bundan yuqorisini ULAMANG"));
+    else if (v >= 9000) out(F("9V batareya: YANGI"));
+    else if (v >= 8000) out(F("9V batareya: yaxshi"));
+    else if (v >= 7000) out(F("9V batareya: kam qolgan"));
+    else if (v >= 5000) out(F("9V batareya: tugagan, almashtiring"));
+    else if (v >= 300)  out(F("5 V dan past: bunday kichik kuchlanishni VOLT bilan o'lchang (bo'luvchisiz)"));
+    else out(F("Kuchlanish yo'q (0 V) - batareya ulanmaganmi?"));
+    return;
+  }
   // Li-ion / LiPo (18650, telefon batareyasi) uchun baho
   if (v >= 4500) out(F("4,5 V dan yuqori: Li-ion emas. 5V dan yuqorisini ULAMANG!"));
   else if (v >= 4100) out(F("Li-ion: TO'LA (100%)"));
@@ -475,7 +486,8 @@ void printHelp() {
   out(F("LOG      - oxirgi 8 voqea"));
   out(F("CHIROQ   - ichki chiroq"));
   out(F("ESHIK    - eshik sezgichi holati"));
-  out(F("VOLT     - batareya kuchlanishi (A5)"));
+  out(F("VOLT     - batareya kuchlanishi, 5V gacha (A5)"));
+  out(F("VOLT2    - 10V gacha (2 ta ko'k rezistorli bo'luvchi bilan)"));
   out(F("STAT     - hisoblagichlar"));
   out(F("AVTO     - avto qo'riqlash yoq/o'chir"));
   out(F("TOPISH   - seyf ovoz beradi"));
@@ -504,7 +516,8 @@ void processLine(char* line) {
   else if (strcmp(line, "ARM") == 0) { if (state != ALARM) setArmed(true); }
   else if (strcmp(line, "YOP") == 0) { if (state == OPEN) goLocked(); else printStatus(); }
   else if (strcmp(line, "LOG") == 0) printLog();
-  else if (strcmp(line, "VOLT") == 0) voltCmd();
+  else if (strcmp(line, "VOLT") == 0) voltCmd(1);
+  else if (strcmp(line, "VOLT2") == 0) voltCmd(2);
   else if (strcmp(line, "STAT") == 0) statCmd();
   else if (strcmp(line, "AVTO") == 0) {
     autoArm = !autoArm; EEPROM.update(EE_AUTO, autoArm ? 1 : 0); quietSince = millis();
