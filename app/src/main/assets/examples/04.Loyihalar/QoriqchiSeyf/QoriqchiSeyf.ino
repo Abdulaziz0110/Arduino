@@ -1,5 +1,5 @@
 /*
-  QO'RIQCHI SEYF  v8  -  kodli aqlli seyf (Arduino Nano + HC-05)
+  QO'RIQCHI SEYF  v9  -  kodli aqlli seyf + voltmetr (Arduino Nano + HC-05)
   ===============================================================
   Ulanishlar:
     A7      - BURAGICH o'rta oyog'i (chetkilari 5V va GND)
@@ -12,6 +12,7 @@
     D10     - HC-05 TXD  (telefon -> seyf)
     D11     - HC-05 RXD  (seyf -> telefon), bo'luvchi orqali: D11 -[ko'k R]- RXD -[bej R]- GND
     D2      - HC-05 STATE (telefon ulanganini bilish)
+    A5      - VOLTMETR: bej rezistor orqali batareya (+). Batareya (-) -> GND.  0..5 V gacha!
 
   Ishlatish:
     * Buragich: 1..7 (do..si), SARIQ - raqamni kiritish. 3 ta raqam = kod (boshlang'ich 3-5-1).
@@ -20,6 +21,9 @@
     * KO'K: sirenada - o'chiradi; yopiq: qisqa - chiroqlar, 2 s - qo'riqlash;
             ochiq: qisqa - qo'riqlash, 2 s - yangi kod.
     * Eshik kodsiz ochilsa: qo'riqlash yoqiq - SIRENA, o'chiq - ogohlantirish.
+    * AVTO: eshik yopiq seyf 60 s tinch tursa qo'riqlash o'zi yoqiladi.
+    * XAVF KODI: kodning oxirgi raqamiga +1 (351 -> 352). Seyf ochiladi, telefonga yashirin xabar.
+    * VOLT: batareya kuchlanishi va holati.  STAT: hisoblagichlar.
 */
 
 #include <SoftwareSerial.h>
@@ -35,6 +39,7 @@ const byte PIN_SPK = 9;        // T1
 const byte PIN_LIGHT = A4;     // T2
 const byte PIN_VIB = A3;       // T3
 const byte PIN_DOOR = A1;      // eshik sezgichi (knopka/o'chirgich -> GND)
+const byte PIN_VOLT = A5;      // voltmetr kirishi
 const byte GREEN[3] = {12, 7, 5};   // kod terilganda ketma-ket yonadi: 1-raqam D12, 2-raqam D7, 3-raqam D5
 const byte RED[3]   = {8, 13, 6};   // xato urinishlar soni
 
@@ -62,6 +67,8 @@ State state = LOCKED;
 AlarmWhy alarmWhy = WHY_NONE;
 bool armed = false;
 bool ledsOn = true;   // oddiy holatdagi chiroqlar animatsiyasi
+bool autoArm = true;  // AVTO qo'riqlash
+unsigned long quietSince = 0;  // seyf yopiq va tinch turgan vaqt boshi
 unsigned long stateTime = 0;
 
 int digitNow = 0;
@@ -83,7 +90,7 @@ void outNum(const __FlashStringHelper* s, int v) {
 }
 
 // ---------------- voqealar jurnali (oxirgi 8 ta) ----------------
-enum Ev { EV_OPEN, EV_CLOSE, EV_WRONG, EV_ALARM_DOOR, EV_ALARM_WRONG, EV_ALARM_PHONE, EV_ARM, EV_DISARM, EV_NEWCODE, EV_DOOR_FORCED };
+enum Ev { EV_OPEN, EV_CLOSE, EV_WRONG, EV_ALARM_DOOR, EV_ALARM_WRONG, EV_ALARM_PHONE, EV_ARM, EV_DISARM, EV_NEWCODE, EV_DOOR_FORCED, EV_DURESS, EV_AUTOARM };
 byte logEv[8]; unsigned long logT[8]; byte logN = 0, logHead = 0;
 void logAdd(byte e) { logEv[logHead] = e; logT[logHead] = millis() / 1000UL; logHead = (logHead + 1) % 8; if (logN < 8) logN++; }
 void printLog() {
@@ -103,6 +110,8 @@ void printLog() {
       case EV_DISARM:      out(F("qo'riqlash o'chirildi")); break;
       case EV_NEWCODE:     out(F("yangi kod saqlandi")); break;
       case EV_DOOR_FORCED: out(F("eshik KODSIZ ochildi")); break;
+      case EV_DURESS:      out(F("XAVF KODI bilan ochildi")); break;
+      case EV_AUTOARM:     out(F("qo'riqlash o'zi yoqildi (AVTO)")); break;
     }
   }
 }
@@ -144,6 +153,27 @@ void loadCode() {
   if (EEPROM.read(0) != EE_MAGIC) return;
   for (byte i = 0; i < CODE_LEN; i++) if (EEPROM.read(1 + i) < 1 || EEPROM.read(1 + i) > 7) return;
   for (byte i = 0; i < CODE_LEN; i++) secret[i] = EEPROM.read(1 + i);
+}
+void saveCode();
+// EEPROM: 0 belgi, 1..3 kod, 8..13 hisoblagichlar, 14 AVTO
+const int EE_STAT = 8;   // 3 ta 16 bitli son: ochilish, xato, sirena
+const int EE_AUTO = 14;
+unsigned int statGet(byte i) { return (unsigned int)EEPROM.read(EE_STAT + 2 * i) | ((unsigned int)EEPROM.read(EE_STAT + 2 * i + 1) << 8); }
+const int EE_V9 = 15;  const byte V9_MAGIC = 0xA9;
+void statInc(byte i) {
+  if (EEPROM.read(EE_V9) != V9_MAGIC) return;
+  unsigned int v = statGet(i);
+  if (v < 65535U) v++;
+  EEPROM.update(EE_STAT + 2 * i, (byte)(v & 0xFF));
+  EEPROM.update(EE_STAT + 2 * i + 1, (byte)(v >> 8));
+}
+void eeInit() {
+  if (EEPROM.read(EE_V9) == V9_MAGIC) return;
+  // birinchi marta v9: eski kod saqlangan bo'lsa tegmaymiz, hisoblagichlarni nollaymiz
+  if (EEPROM.read(0) != EE_MAGIC) saveCode();
+  for (byte i = 0; i < 6; i++) EEPROM.update(EE_STAT + i, 0);
+  EEPROM.update(EE_AUTO, 1);
+  EEPROM.update(EE_V9, V9_MAGIC);
 }
 void saveCode() {
   EEPROM.update(0, EE_MAGIC);
@@ -197,6 +227,66 @@ void outTime(const __FlashStringHelper* s, unsigned long sec) {
   Serial.print(m); Serial.print(F(" daq ")); Serial.print(ss); Serial.println(F(" s"));
 }
 
+// ---------------- voltmetr ----------------
+// Nano'ning ichki 1,1 V tayanchi bilan haqiqiy 5V ni o'lchaymiz (USB kuchlanishi 4,6..5,2 V bo'lishi mumkin)
+long readVccMv() {
+  ADMUX = _BV(REFS0) | _BV(MUX3) | _BV(MUX2) | _BV(MUX1);
+  delay(3);
+  ADCSRA |= _BV(ADSC); while (bit_is_set(ADCSRA, ADSC)) {}
+  ADCSRA |= _BV(ADSC); while (bit_is_set(ADCSRA, ADSC)) {}
+  unsigned int r = ADC;
+  if (r == 0) return 5000;
+  return 1125300L / r;            // 1,1 V * 1023 * 1000
+}
+void outMv(const __FlashStringHelper* s, long mv) {
+  char buf[24];
+  snprintf(buf, sizeof(buf), "%ld.%02ld V", mv / 1000, (mv % 1000) / 10);
+  bt.print(s); bt.println(buf); Serial.print(s); Serial.println(buf);
+}
+// -1 = hech narsa ulanmagan
+long readVoltMv(long vcc) {
+  pinMode(PIN_VOLT, INPUT_PULLUP);                 // ulanmagan bo'lsa pin 5V ga ko'tariladi
+  delay(5);
+  long a = 0;
+  for (byte i = 0; i < 8; i++) a += analogRead(PIN_VOLT);
+  pinMode(PIN_VOLT, INPUT);
+  delay(5);
+  long b = 0;
+  for (byte i = 0; i < 16; i++) b += analogRead(PIN_VOLT);
+  long ra = a / 8, rb = b / 16;
+  if (ra > 1000 && rb > 1000) return -1;           // hech narsa yo'q (yoki 5V va undan yuqori)
+  if (ra - rb > 40 || rb - ra > 40) return -1;     // pin osilib turibdi: tortish bilan qiymat o'zgardi
+  return b * vcc / (16L * 1023L);
+}
+void voltCmd() {
+  long vcc = readVccMv();
+  outMv(F("Nano 5V (USB): "), vcc);
+  long sum = 0; byte n = 0;
+  for (byte i = 0; i < 5; i++) {
+    long v = readVoltMv(vcc);
+    if (v < 0) { out(F("A5 ga batareya ulanmagan (yoki 5V dan yuqori). Batareya (+) -> bej rezistor -> A5, (-) -> GND")); return; }
+    sum += v; n++; delay(150);
+  }
+  long v = sum / n;
+  outMv(F("Kuchlanish: "), v);
+  // Li-ion / LiPo (18650, telefon batareyasi) uchun baho
+  if (v >= 4500) out(F("4,5 V dan yuqori: Li-ion emas. 5V dan yuqorisini ULAMANG!"));
+  else if (v >= 4100) out(F("Li-ion: TO'LA (100%)"));
+  else if (v >= 3850) out(F("Li-ion: yaxshi (~70%)"));
+  else if (v >= 3650) out(F("Li-ion: o'rtacha (~40%)"));
+  else if (v >= 3400) out(F("Li-ion: kam (~10%), zaryadlang"));
+  else if (v >= 3000) out(F("Li-ion: BO'SH, darrov zaryadlang"));
+  else if (v >= 2500) out(F("Li-ion: juda chuqur bo'shagan - ehtiyot bo'ling, zaryadlaganda qizisa to'xtating"));
+  else if (v >= 300)  out(F("Li-ion: O'LIK yoki boshqa turdagi batareya. Li-ion bo'lsa zaryadlamang!"));
+  else out(F("Kuchlanish yo'q (0 V)"));
+}
+void statCmd() {
+  outNum(F("Ochilgan: "), (int)statGet(0));
+  outNum(F("Xato kod: "), (int)statGet(1));
+  outNum(F("Sirena:   "), (int)statGet(2));
+  out(autoArm ? F("AVTO qo'riqlash: YOQIQ") : F("AVTO qo'riqlash: O'CHIQ"));
+}
+
 // ---------------- holatlar ----------------
 void printStatus() {
   switch (state) {
@@ -209,6 +299,7 @@ void printStatus() {
   if (!doorPresent) out(F("Eshik sezgichi: ulanmagan (A1)"));
   else out(doorClosed ? F("Eshik: YOPIQ") : F("Eshik: OCHIQ"));
   outNum(F("Xato urinishlar: "), wrongCount);
+  out(autoArm ? F("AVTO qo'riqlash: YOQIQ") : F("AVTO qo'riqlash: O'CHIQ"));
   out(ledsOn ? F("Chiroqlar animatsiyasi: YONIQ") : F("Chiroqlar animatsiyasi: O'CHIQ"));
   outTime(F("Ishlayapti: "), millis() / 1000UL);
 }
@@ -227,6 +318,7 @@ void goOpen() {
   light(true);
   out(F("Seyf OCHILDI"));
   logAdd(EV_OPEN);
+  statInc(0);
   melodyOpen();
   greens(3);
 }
@@ -236,6 +328,7 @@ void goAlarm(AlarmWhy why) {
   state = ALARM; alarmWhy = why; stateTime = millis(); pos = 0;
   greens(0);
   vib(true);
+  statInc(2);
   if (why == WHY_DOOR) { out(F("DIQQAT! ESHIK KODSIZ OCHILDI - SIRENA!")); logAdd(EV_ALARM_DOOR); }
   else if (why == WHY_PHONE) { out(F("TELEFONDAN SIRENA YOQILDI!")); logAdd(EV_ALARM_PHONE); }
   else { out(F("DIQQAT! 3 marta xato kod - SIRENA!")); logAdd(EV_ALARM_WRONG); }
@@ -272,6 +365,7 @@ void wrongAttempt() {
   reds(wrongCount > 3 ? 3 : wrongCount);
   outNum(F("Xato kod! Urinish: "), wrongCount);
   logAdd(EV_WRONG);
+  statInc(1);
   vib(true);
   melodyWrong();
   lastInput = millis();
@@ -289,9 +383,20 @@ void finishCode(const byte* c) {
     state = OPEN; stateTime = millis(); greens(3);
     return;
   }
-  bool ok = true;
-  for (byte i = 0; i < CODE_LEN; i++) if (c[i] != secret[i]) ok = false;
-  if (ok) goOpen(); else wrongAttempt();
+  bool ok = true, duress = true;
+  for (byte i = 0; i < CODE_LEN; i++) {
+    if (c[i] != secret[i]) ok = false;
+    byte want = (i == CODE_LEN - 1) ? (byte)(secret[i] % 7 + 1) : secret[i];
+    if (c[i] != want) duress = false;
+  }
+  if (ok) goOpen();
+  else if (duress) {
+    // tashqaridan oddiy ochilishdek ko'rinadi, faqat telefonga yashirin xabar ketadi
+    goOpen();
+    bt.println(F("!!! XAVF KODI: seyf MAJBURLAB ochildi !!!"));
+    logAdd(EV_DURESS);
+  }
+  else wrongAttempt();
 }
 
 void enterDigit() {
@@ -370,6 +475,9 @@ void printHelp() {
   out(F("LOG      - oxirgi 8 voqea"));
   out(F("CHIROQ   - ichki chiroq"));
   out(F("ESHIK    - eshik sezgichi holati"));
+  out(F("VOLT     - batareya kuchlanishi (A5)"));
+  out(F("STAT     - hisoblagichlar"));
+  out(F("AVTO     - avto qo'riqlash yoq/o'chir"));
   out(F("TOPISH   - seyf ovoz beradi"));
   out(F("SIRENA   - vahima signali"));
   out(F("KOD 351 624 - kodni almashtirish"));
@@ -396,6 +504,12 @@ void processLine(char* line) {
   else if (strcmp(line, "ARM") == 0) { if (state != ALARM) setArmed(true); }
   else if (strcmp(line, "YOP") == 0) { if (state == OPEN) goLocked(); else printStatus(); }
   else if (strcmp(line, "LOG") == 0) printLog();
+  else if (strcmp(line, "VOLT") == 0) voltCmd();
+  else if (strcmp(line, "STAT") == 0) statCmd();
+  else if (strcmp(line, "AVTO") == 0) {
+    autoArm = !autoArm; EEPROM.update(EE_AUTO, autoArm ? 1 : 0); quietSince = millis();
+    out(autoArm ? F("AVTO qo'riqlash YOQILDI (eshik yopiq, 60 s tinch tursa)") : F("AVTO qo'riqlash O'CHIRILDI"));
+  }
   else if (strcmp(line, "ESHIK") == 0) {
     if (!doorPresent) out(F("Eshik sezgichi ulanmagan: A1 ni knopka/o'chirgich orqali GND ga ulang"));
     else out(doorClosed ? F("Eshik: YOPIQ") : F("Eshik: OCHIQ"));
@@ -534,13 +648,16 @@ void setup() {
   for (byte i = 0; i < 3; i++) { pinMode(GREEN[i], OUTPUT); pinMode(RED[i], OUTPUT); }
   Serial.begin(9600);
   bt.begin(9600);
+  eeInit();
   loadCode();
+  autoArm = EEPROM.read(EE_AUTO) != 0;
+  pinMode(PIN_VOLT, INPUT);
   digitNow = potDigit();
   light(true);
   melodyStart();
   buzz(300);                     // vibromotor sinovi: yoqilganda 0,3 s titraydi
   light(false);
-  out(F("QO'RIQCHI SEYF v8 tayyor. Kod: buragich + sariq knopka."));
+  out(F("QO'RIQCHI SEYF v9 tayyor. Kod: buragich + sariq knopka."));
   out(F("Buyruqlar ro'yxati: YORDAM"));
   stateTime = millis();
 }
@@ -582,6 +699,17 @@ void loop() {
 
   // eshik sezgichi
   doorTick();
+
+  // AVTO qo'riqlash: yopiq, qo'riqlanmagan, eshik yopiq, 60 s hech kim tegmasa
+  if (autoArm && doorPresent && doorClosed && state == LOCKED && !armed && pos == 0) {
+    if (quietSince == 0 || millis() - lastInput < 1000UL) quietSince = millis();
+    else if (millis() - quietSince > 60000UL) {
+      quietSince = 0;
+      out(F("60 s tinch: qo'riqlash o'zi yoqiladi"));
+      logAdd(EV_AUTOARM);
+      setArmed(true);
+    }
+  } else quietSince = 0;
 
   // holat taymerlari
   now = millis();
