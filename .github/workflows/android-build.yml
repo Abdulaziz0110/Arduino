@@ -90,8 +90,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${KEYSTORE_B64:-}" ] || [ -z "${SIGNING_STORE_PASSWORD:-}" ]; then
-            echo "::error::Secrets KEYSTORE_B64 and SIGNING_PASSWORD are required (Settings > Secrets and variables > Actions)"
-            exit 1
+            echo "::warning::Secrets KEYSTORE_B64 / SIGNING_PASSWORD missing - building with temporary debug key, no Release published"
+            echo "SKIP_RELEASE=1" >> "$GITHUB_ENV"
+            exit 0
           fi
           mkdir -p signing
           echo "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > signing/release.jks
@@ -121,6 +122,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release (in-app update)
+        if: env.SKIP_RELEASE != '1'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
