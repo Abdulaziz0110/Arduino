@@ -44,7 +44,11 @@ class SerialHub(private val ports: UsbPorts, private val scope: CoroutineScope) 
     private val pendingBytes = ByteBuffer.allocate(16)
     private val sb = StringBuilder()
 
+    @Volatile private var ignoreUntil = 0L
+
     private fun appendBytes(data: ByteArray) {
+        // Ulanganda Nano qayta yonadi: bootloader shovqinini tashlab yuboramiz
+        if (android.os.SystemClock.uptimeMillis() < ignoreUntil) return
         synchronized(sb) {
             val input = ByteBuffer.allocate(pendingBytes.position() + data.size)
             pendingBytes.flip(); input.put(pendingBytes); pendingBytes.clear()
@@ -53,7 +57,7 @@ class SerialHub(private val ports: UsbPorts, private val scope: CoroutineScope) 
             decoder.decode(input, out, false)
             if (input.hasRemaining() && input.remaining() <= pendingBytes.capacity()) pendingBytes.put(input)
             out.flip()
-            for (c in out) if (c != '\r') sb.append(c)
+            for (c in out) if (c == '\n' || c == '\t' || (c >= ' ' && c != '\uFFFD' && c != '\u007F')) sb.append(c)
             if (sb.length > MAX_CHARS) sb.delete(0, sb.length - MAX_CHARS)
             _text.value = sb.toString()
         }
@@ -77,6 +81,8 @@ class SerialHub(private val ports: UsbPorts, private val scope: CoroutineScope) 
         when (val r = ports.open(deviceName, baud)) {
             is UsbPorts.OpenResult.Ok -> {
                 port = r.port
+                synchronized(sb) { decoder.reset(); pendingBytes.clear() }
+                ignoreUntil = android.os.SystemClock.uptimeMillis() + NOISE_MS
                 lastDevice = r.info.deviceName
                 lastBaud = baud
                 val mgr = SerialInputOutputManager(r.port, object : SerialInputOutputManager.Listener {
@@ -146,5 +152,5 @@ class SerialHub(private val ports: UsbPorts, private val scope: CoroutineScope) 
             res ?: Exclusive.Failed(PortError.OPEN_FAILED)
         }
 
-    companion object { const val MAX_CHARS = 60_000 }
+    companion object { const val MAX_CHARS = 60_000; const val NOISE_MS = 250L }
 }
