@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ArduMobil</string>
+
+    <!-- amallar -->
+    <string name="action_back">Orqaga</string>
+    <string name="action_cancel">Bekor</string>
+    <string name="action_clear_console">Tozalash</string>
+    <string name="action_close">Yopish</string>
+    <string name="action_collapse">Yig\'ish</string>
+    <string name="action_delete">O\'chirish</string>
+    <string name="action_expand">Kengaytirish</string>
+    <string name="action_more">Yana</string>
+    <string name="action_ok">OK</string>
+    <string name="action_retry">Qayta urinish</string>
+    <string name="action_send">Yuborish</string>
+    <string name="action_upload">Yuklash</string>
+    <string name="action_verify">Tekshirish</string>
+
+    <!-- menyu -->
+    <string name="menu_monitor">Serial monitor</string>
+    <string name="menu_board">Plata turi</string>
+    <string name="menu_new">Yangi sketch</string>
+    <string name="menu_sketches">Mening sketchlarim</string>
+    <string name="menu_examples">Misollar</string>
+    <string name="menu_save">Saqlash</string>
+    <string name="menu_rename">Nomini o\'zgartirish</string>
+    <string name="menu_new_tab">Yangi fayl (tab)</string>
+    <string name="menu_delete_tab">Joriy faylni o\'chirish</string>
+    <string name="menu_import">.ino faylni ochish</string>
+    <string name="menu_export">Sketchni saqlab olish</string>
+    <string name="menu_export_hex">HEX faylni saqlab olish</string>
+    <string name="menu_undo">Bekor qilish (Undo)</string>
+    <string name="menu_redo">Qaytarish (Redo)</string>
+    <string name="menu_libraries">Kutubxonalar</string>
+    <string name="menu_settings">Sozlamalar</string>
+
+    <!-- ekranlar -->
+    <string name="screen_sketches">Sketchlar</string>
+    <string name="screen_examples">Misollar</string>
+    <string name="screen_monitor">Serial monitor</string>
+    <string name="screen_libraries">Kutubxonalar</string>
+    <string name="screen_settings">Sozlamalar</string>
+    <string name="sketches_empty">Hali sketch yo\'q. Pastdagi tugma bilan yangisini yarating.</string>
+
+    <!-- konsol -->
+    <string name="console_ready">Tayyor</string>
+    <string name="console_memory">Xotira %1$d%% · RAM %2$d%%</string>
+    <string name="console_error_at">%1$s, %2$d-qator</string>
+    <string name="console_tap_to_go">bosing - o\'sha joyga o\'tadi</string>
+    <string name="log_build_failed">Kompilyatsiya xato bilan tugadi. Qizil qatorlarni tekshiring.</string>
+    <string name="log_build_ok">Kompilyatsiya muvaffaqiyatli (%1$s s)</string>
+    <string name="log_upload_start">Plataga yuklanmoqda (%1$d baud)…</string>
+    <string name="log_upload_ok">Yuklash tugadi. Plata yangi dastur bilan ishlayapti.</string>
+    <string name="stage_compiled">Kompilyatsiya tugadi</string>
+    <string name="stage_failed">Xato</string>
+    <string name="stage_uploaded">Yuklandi</string>
+    <string name="stage_uploading">Yuklanmoqda</string>
+
+    <!-- port -->
+    <string name="port_connected">%1$s: %2$s</string>
+    <string name="port_none">USB plata ulanmagan (OTG orqali ulang)</string>
+    <string name="err_no_device">USB plata topilmadi. OTG adapter va simni tekshiring.</string>
+    <string name="err_no_permission">USB ruxsati berilmadi. Qayta urinib, \"Ruxsat berish\" ni bosing.</string>
+    <string name="err_open_failed">USB portni ochib bo\'lmadi. Simni chiqarib, qayta ulang.</string>
+    <string name="err_lost">Plata bilan aloqa uzildi</string>
+    <string name="err_usb_io">USB xatosi: %1$s</string>
+
+    <!-- dialoglar -->
+    <string name="dialog_board_title">Plata turi</string>
+    <string name="board_details">Yuklash tezligi %1$d baud · %2$d bayt</string>
+    <string name="board_hint">Xitoy Nano (CH340) odatda \"Old Bootloader\" bilan keladi. Yuklash ishlamasa, boshqasini sinab ko\'ring.</string>
+    <string name="dialog_rename_title">Sketch nomi</string>
+    <string name="dialog_name_rules">Faqat lotin harflari, raqam va _ (bo\'sh joysiz)</string>
+    <string name="dialog_new_tab_title">Yangi fayl nomi</string>
+    <string name="dialog_tab_rules">Masalan: yordamchi.h, motor.cpp yoki qism2.ino</string>
+    <string name="dialog_delete_tab_title">Bu fayl o\'chirilsinmi?</string>
+    <string name="dialog_delete_sketch_title">Sketch o\'chirilsinmi?</string>
+    <string name="dialog_delete_sketch_text">\"%1$s\" butunlay o\'chiriladi.</string>
+
+    <!-- xabarlar -->
+    <string name="msg_export_failed">Saqlab bo\'lmadi</string>
+    <string name="msg_exported">Saqlandi</string>
+    <string name="msg_import_failed">Faylni ochib bo\'lmadi</string>
+    <string name="msg_no_hex">Avval sketchni kompilyatsiya qiling (✓ tugmasi)</string>
+    <string name="msg_save_failed">Saqlashda xato: %1$s</string>
+    <string name="msg_toolchain_not_ready">Kompilyator hali tayyor emas, biroz kuting</string>
+
+    <!-- tugmachalar -->
+    <string name="key_tab">Tab</string>
+    <string name="key_undo">↶</string>
+
+    <!-- monitor -->
+    <string name="monitor_autoscroll">Avto aylantirish</string>
+    <string name="monitor_baud">%1$d baud</string>
+    <string name="monitor_closed">Yopiq</string>
+    <string name="monitor_connect">Ulash</string>
+    <string name="monitor_connecting">Ulanmoqda…</string>
+    <string name="monitor_disconnect">Uzish</string>
+    <string name="monitor_input_hint">Plataga matn yuborish</string>
+    <string name="monitor_open">Ulangan: %1$s, %2$d baud</string>
+    <string name="eol_none">Qator oxirisiz</string>
+    <string name="eol_nl">Yangi qator (NL)</string>
+    <string name="eol_cr">Karetka qaytishi (CR)</string>
+    <string name="eol_crlf">NL va CR</string>
+
+    <!-- kutubxonalar -->
+    <string name="libs_builtin">O\'rnatilgan</string>
+    <string name="libs_hint">Boshqa kutubxona kerak bo\'lsa: GitHub\'dan \"Code → Download ZIP\" qilib yuklab, shu yerda ZIP ni tanlang.</string>
+    <string name="libs_import">ZIP qo\'shish</string>
+    <string name="libs_import_error">Xato: %1$s</string>
+    <string name="libs_imported">\"%1$s\" o\'rnatildi</string>
+    <string name="libs_no_headers">Bu ZIP ichida .h fayl yo\'q - Arduino kutubxonasi emas</string>
+
+    <!-- sozlamalar -->
+    <string name="set_about">Dastur haqida</string>
+    <string name="set_automonitor">Yuklagandan keyin Serial monitorni ochish</string>
+    <string name="set_board">Plata</string>
+    <string name="set_build">Kompilyatsiya va yuklash</string>
+    <string name="set_cache_cleared">Kesh tozalandi</string>
+    <string name="set_clear_cache">Keshni tozalash</string>
+    <string name="set_editor">Muharrir</string>
+    <string name="set_font">Shrift o\'lchami: %1$d</string>
+    <string name="set_jobs">Bir vaqtda kompilyatsiya: %1$d ta</string>
+    <string name="set_reinstall">Kompilyatorni qayta o\'rnatish</string>
+    <string name="set_toolchain">Kompilyator (avr-gcc)</string>
+    <string name="set_verify">Yuklagandan keyin tekshirish</string>
+    <string name="about_text">ArduMobil %1$s\n\nKompilyator: avr-gcc 7.3.0 + avr-libc 2.0 (telefon ichida ishlaydi, internet kerak emas).\nArduino yadrosi: ArduinoCore-avr 1.8.6.\nUSB drayverlar ilova ichida: CH340/CH341, FTDI, CP210x, PL2303, CDC (asl Uno).\nYuklash: STK500 (optiboot va eski Nano bootloader).\n\nNano ni telefonga OTG adapter orqali ulang.</string>
+
+    <!-- toolchain -->
+    <string name="tc_installing">Kompilyator tayyorlanmoqda (birinchi ishga tushirishda bir marta)…</string>
+    <string name="tc_not_installed">Kompilyator o\'rnatilmagan</string>
+    <string name="tc_ready">Tayyor</string>
+    <string name="tc_err_abi">Bu telefon protsessori qo\'llab-quvvatlanmaydi (kerak: arm64-v8a, sizda: %1$s)</string>
+    <string name="tc_err_assets">Ilova ichida kompilyator fayllari yo\'q: %1$s</string>
+    <string name="tc_err_binaries">Kompilyator dasturlari topilmadi: %1$s</string>
+    <string name="tc_err_io">O\'rnatishda xato: %1$s</string>
+    <string name="tc_err_selftest">Kompilyator ishga tushmadi: %1$s</string>
+</resources>

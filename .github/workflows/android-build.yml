@@ -1,0 +1,152 @@
+name: Android Build
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+      SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+      SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+      BUILD_NUMBER: ${{ github.run_number }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Sync project ZIP (synchronous unpack)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP=$(ls -1t ./*.zip 2>/dev/null | head -n 1 || true)
+          if [ -z "$ZIP" ]; then
+            echo "No ZIP in repo root - using existing files"
+            exit 0
+          fi
+          ZIP=$(basename "$ZIP")
+          echo "Using $ZIP"
+          TMP=$(mktemp -d)
+          unzip -q -o "$ZIP" -d "$TMP"
+          SRC="$TMP"
+          # ZIP ichida yagona yuqori papka bo'lsa, o'sha papkani ildiz deb olamiz
+          COUNT=$(find "$TMP" -mindepth 1 -maxdepth 1 | wc -l)
+          if [ "$COUNT" = "1" ] && [ -d "$(find "$TMP" -mindepth 1 -maxdepth 1)" ]; then
+            SRC=$(find "$TMP" -mindepth 1 -maxdepth 1)
+          fi
+          # eski fayllarni o'chiramiz: .git, .github, signing va ZIP qoladi
+          find . -mindepth 1 -maxdepth 1 \
+            ! -name '.git' ! -name '.github' ! -name 'signing' ! -name "$ZIP" \
+            -exec rm -rf {} +
+          # ZIP ichidagi .github / signing / .git ni olmaymiz
+          rm -rf "$SRC/.git" "$SRC/.github" "$SRC/signing"
+          cp -a "$SRC"/. .
+          rm -rf "$TMP"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Sync from $ZIP [skip ci]"
+            git push
+          else
+            echo "Nothing changed"
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Create signing key (first run only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f signing/release.jks ]; then
+            mkdir -p signing
+            PASS="${SIGNING_STORE_PASSWORD:-ardumobil}"
+            KPASS="${SIGNING_KEY_PASSWORD:-ardumobil}"
+            ALIAS="${SIGNING_KEY_ALIAS:-ardumobil}"
+            keytool -genkeypair -v -keystore signing/release.jks -alias "$ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$KPASS" -dname "CN=ArduMobil, O=ArduMobil, C=UZ"
+            git add signing/release.jks
+            git commit -m "Add signing key [skip ci]"
+            git push
+          else
+            echo "Signing key exists"
+          fi
+
+      - name: Check bundled toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in libavrgcc libavrgxx libavrar libavrobjcopy libavrsize libavras libavrld libcc1 libcc1plus libcollect2; do
+            test -s "app/src/main/jniLibs/arm64-v8a/$f.so" || { echo "MISSING $f.so"; exit 1; }
+          done
+          test -s app/src/main/assets/toolchain/sysroot.zip
+          test -s app/src/main/assets/toolchain/version.txt
+          test -s app/src/main/assets/arduino/avr-core.zip
+          echo "Toolchain files OK"
+
+      - name: Build release APK
+        run: gradle --no-daemon :app:assembleRelease --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArduMobil-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Install test tools (avr-gcc, qemu)
+        if: always()
+        shell: bash
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc-avr avr-libc binutils-avr qemu-user-static
+          bash tools/mk-system-toolchain.sh "$RUNNER_TEMP/systc"
+          echo "AVR_TOOLCHAIN_ROOT=$RUNNER_TEMP/systc" >> "$GITHUB_ENV"
+          echo "APP_MAIN_DIR=$GITHUB_WORKSPACE/app/src/main" >> "$GITHUB_ENV"
+
+      - name: Unit tests and lint
+        if: always()
+        run: gradle --no-daemon :core:engine:test :app:testReleaseUnitTest :app:lintRelease --stacktrace
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            core/engine/build/reports/
+            core/engine/build/test-results/
+            app/build/reports/
+            app/build/test-results/
+          if-no-files-found: ignore

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- mikrosxema: korpus + oyoqchalar -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M38,36h32v36h-32z" />
+    <path android:fillColor="#FF00979D" android:pathData="M42,40h24v28h-24z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M30,40h8v3h-8z M30,47h8v3h-8z M30,54h8v3h-8z M30,61h8v3h-8z M70,40h8v3h-8z M70,47h8v3h-8z M70,54h8v3h-8z M70,61h8v3h-8z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M46,44h4v4h-4z" />
+</vector>
