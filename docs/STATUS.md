@@ -38,3 +38,7 @@ Sana: 2026-12-04 · Versiya: 1.0 (birinchi topshirish)
 - Internetdan kutubxona menejeri (hozir: GitHub ZIP ni qo'lda qo'shish).
 - LTO yo'q: kod Arduino IDE dagidan biroz kattaroq chiqadi (Qo'riqchi seyf: 14 086 bayt / 30 720).
 - armv7 (32-bit) va x86 telefonlar.
+
+## Yangilanish
+- IMPLEMENTED-UNVERIFIED: Ilova ichida yangilanish (GitHub Releases, ochilganda tekshiradi, yuklab olib o'rnatadi)
+- VERIFIED: AppVersion testlari (tag -> build raqami)
