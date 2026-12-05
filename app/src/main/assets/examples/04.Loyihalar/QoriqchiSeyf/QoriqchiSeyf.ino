@@ -1,42 +1,25 @@
 /*
-  QO'RIQCHI SEYF  -  nur bilan himoyalangan aqlli seyf
-  =====================================================
-  Ulanishlar (aniq sxema bilan bir xil):
-    A7      - BURAGICH (potensiometr) o'rta oyog'i: raqam 0..9 tanlanadi.
-              Chetki oyoqlari: 5V va GND (I50 = 5V, I51 = A7, I52 -> sim -> GND)
-    A0      - SARIQ knopka (raqamni tasdiqlash), ikkinchi oyog'i GND
-    A2      - KO'K knopka (qo'riqlashni yoqish/o'chirish), ikkinchi oyog'i GND
-              (A2 ishlamasa: simni D4 ga ulang - ikkalasi ham ishlaydi)
-    D5,D6,D7  - 3 ta yashil LED (kod qancha terilgani)
-    D8,D12,D13- 3 ta qizil LED (xato urinishlar)
-    D9      - dinamik (T1 tranzistor orqali)
-    A4      - ichki oq chiroqlar (T2 tranzistor orqali)
-    A3      - vibromotor (T3 tranzistor orqali)
-    A5      - ko'k LED (nur manbai)
-    A1      - quyosh paneli (+ simi) - nur sezgichi
-    D10     - HC-05 TXD (telefon -> seyf buyruqlari)
+  QO'RIQCHI SEYF  v8  -  kodli aqlli seyf (Arduino Nano + HC-05)
+  ===============================================================
+  Ulanishlar:
+    A7      - BURAGICH o'rta oyog'i (chetkilari 5V va GND)
+    A0      - SARIQ knopka, ikkinchi oyog'i GND
+    D4      - KO'K knopka, ikkinchi oyog'i GND  (A2 ham ishlaydi)
+    A1      - ESHIK sezgichi: knopka yoki qizil o'chirgich, ikkinchi oyog'i GND.
+              Kontakt ulangan = eshik YOPIQ. Ulanmagan bo'lsa - funksiya o'zi o'chiq turadi.
+    D12,D7,D5 - 3 ta yashil LED,  D8,D13,D6 - 3 ta qizil LED
+    D9      - dinamik (T1 orqali),  A4 - oq chiroqlar (T2),  A3 - vibromotor (T3)
+    D10     - HC-05 TXD  (telefon -> seyf)
+    D11     - HC-05 RXD  (seyf -> telefon), bo'luvchi orqali: D11 -[ko'k R]- RXD -[bej R]- GND
+    D2      - HC-05 STATE (telefon ulanganini bilish)
 
-  Qanday ishlatiladi:
-    * Buragichni o'ngga buring: 1..7 uch marta takrorlanadi. Har raqam o'z notasi bilan:
-      1=do 2=re 3=mi 4=fa 5=sol 6=lya 7=si. Eng chapga burab qo'ysangiz 1.
-    * SARIQ knopka - shu raqamni kiritadi. 3 ta raqam = kod. Boshlang'ich kod: 3-5-1 (raqamlar 1..7)
-      (mi -> sariq, sol -> sariq, do -> sariq)
-    * To'g'ri kod  -> seyf OCHILADI: kuy, ichki chiroq, yashil "to'lqin".
-      Ochiq paytda SARIQ knopka -> seyf yopiladi. 20 soniyadan keyin o'zi yopiladi.
-    * Noto'g'ri kod -> qizil LED yonadi, titraydi. 3 marta xato -> SIRENA (30 s).
-    * KO'K knopka:
-      - sirena chalayotganda (qisqa yoki uzun) -> SIRENA O'CHADI va qo'riqlash o'chadi;
-      - seyf yopiq, qisqa bosish -> chiroqlar animatsiyasi O'CHADI / qayta YONADI;
-      - seyf yopiq, 2 soniya bosib turish -> QO'RIQLASH yoqiladi / o'chadi;
-      - seyf ochiq, qisqa bosish -> qo'riqlash yoqiladi / o'chadi;
-      - seyf ochiq, 2 soniya bosib turish -> YANGI KOD kiritish.
-
-  Telefondan (Serial Bluetooth Terminal, HC-05 ga ulanib):
-    351          - kodni yuborish (seyfni ochish, sirenani to'xtatish)
-    ARM          - qo'riqlashni yoqish
-    YOP          - seyfni yopish
-    HOLAT        - holat va nur kuchi
-    KOD 351 624  - kodni o'zgartirish
+  Ishlatish:
+    * Buragich: 1..7 (do..si), SARIQ - raqamni kiritish. 3 ta raqam = kod (boshlang'ich 3-5-1).
+    * To'g'ri kod -> OCHILADI. Ochiq paytda SARIQ yoki eshikni yopish -> YOPILADI.
+    * 3 marta xato -> SIRENA 30 s.
+    * KO'K: sirenada - o'chiradi; yopiq: qisqa - chiroqlar, 2 s - qo'riqlash;
+            ochiq: qisqa - qo'riqlash, 2 s - yangi kod.
+    * Eshik kodsiz ochilsa: qo'riqlash yoqiq - SIRENA, o'chiq - ogohlantirish.
 */
 
 #include <SoftwareSerial.h>
@@ -51,17 +34,13 @@ const byte PIN_BTN_ARM2 = 4;   // ko'k (zaxira oyoq: A2 ishlamasa simni D4 ga ul
 const byte PIN_SPK = 9;        // T1
 const byte PIN_LIGHT = A4;     // T2
 const byte PIN_VIB = A3;       // T3
-const byte PIN_BEAM = A5;      // ko'k LED
-const byte PIN_SENSOR = A1;    // quyosh paneli
+const byte PIN_DOOR = A1;      // eshik sezgichi (knopka/o'chirgich -> GND)
 const byte GREEN[3] = {12, 7, 5};   // kod terilganda ketma-ket yonadi: 1-raqam D12, 2-raqam D7, 3-raqam D5
 const byte RED[3]   = {8, 13, 6};   // xato urinishlar soni
 
 SoftwareSerial bt(10, 11);
 
 // ---------------- sozlamalar ----------------
-// Buragichda raqamlar orasidagi "ushlab turish" chegarasi (titrashga qarshi)
-// Quyosh paneli olib tashlangan: nur qo'riqchisi o'chiq. Panelni qayta ulasangiz true qiling.
-const bool BEAM_ENABLED = false;
 const int POT_HYST = 14;
 const int POT_ZONES = 21;   // 3 aylanish x 7 raqam
 const byte DIGITS = 7;      // raqamlar 1..7 (do..si)
@@ -71,11 +50,9 @@ const unsigned long OPEN_MS     = 20000UL;
 const unsigned long LOCKOUT_MS  = 30000UL;
 const unsigned long ALARM_MAXMS = 60000UL;
 const unsigned long LONG_MS     = 2000UL;
-const unsigned long BEAM_PERIOD = 30UL;   // nurni o'lchash oralig'i, ms
-const byte BEAM_CUT_COUNT = 3;            // ketma-ket nechta o'lchov "kesildi" bo'lsa
 
 enum State { LOCKED, OPEN, ALARM, SETCODE };
-enum AlarmWhy { WHY_NONE, WHY_BEAM, WHY_WRONG, WHY_PHONE };
+enum AlarmWhy { WHY_NONE, WHY_DOOR, WHY_WRONG, WHY_PHONE };
 
 byte secret[CODE_LEN] = {3, 5, 1};
 byte entered[CODE_LEN];
@@ -84,15 +61,11 @@ byte wrongCount = 0;
 State state = LOCKED;
 AlarmWhy alarmWhy = WHY_NONE;
 bool armed = false;
+bool ledsOn = true;   // oddiy holatdagi chiroqlar animatsiyasi
 unsigned long stateTime = 0;
 
 int digitNow = 0;
 
-int beamOn = 0, beamOff = 0, beamDiff = 0;
-int beamBase = 0;
-int beamOnBase = 0;   // panelga tushayotgan umumiy yorug'lik (soya sezish uchun)
-byte beamCutRun = 0;
-unsigned long beamLast = 0;
 
 char lineBt[24];  byte lenBt = 0;
 char lineUsb[24]; byte lenUsb = 0;
@@ -110,7 +83,7 @@ void outNum(const __FlashStringHelper* s, int v) {
 }
 
 // ---------------- voqealar jurnali (oxirgi 8 ta) ----------------
-enum Ev { EV_OPEN, EV_CLOSE, EV_WRONG, EV_ALARM_BEAM, EV_ALARM_WRONG, EV_ALARM_PHONE, EV_ARM, EV_DISARM, EV_NEWCODE };
+enum Ev { EV_OPEN, EV_CLOSE, EV_WRONG, EV_ALARM_DOOR, EV_ALARM_WRONG, EV_ALARM_PHONE, EV_ARM, EV_DISARM, EV_NEWCODE, EV_DOOR_FORCED };
 byte logEv[8]; unsigned long logT[8]; byte logN = 0, logHead = 0;
 void logAdd(byte e) { logEv[logHead] = e; logT[logHead] = millis() / 1000UL; logHead = (logHead + 1) % 8; if (logN < 8) logN++; }
 void printLog() {
@@ -123,12 +96,13 @@ void printLog() {
       case EV_OPEN:        out(F("seyf ochildi")); break;
       case EV_CLOSE:       out(F("seyf yopildi")); break;
       case EV_WRONG:       out(F("XATO kod")); break;
-      case EV_ALARM_BEAM:  out(F("SIRENA: nur kesildi")); break;
+      case EV_ALARM_DOOR:  out(F("SIRENA: eshik kodsiz ochildi")); break;
       case EV_ALARM_WRONG: out(F("SIRENA: 3 marta xato")); break;
       case EV_ALARM_PHONE: out(F("SIRENA: telefondan")); break;
       case EV_ARM:         out(F("qo'riqlash yoqildi")); break;
       case EV_DISARM:      out(F("qo'riqlash o'chirildi")); break;
       case EV_NEWCODE:     out(F("yangi kod saqlandi")); break;
+      case EV_DOOR_FORCED: out(F("eshik KODSIZ ochildi")); break;
     }
   }
 }
@@ -201,25 +175,26 @@ int potDigit() {
   return cur % DIGITS + 1;
 }
 
-// ---------------- nur ----------------
-void beamMeasure() {
-  digitalWrite(PIN_BEAM, LOW);
-  delay(4);
-  beamOff = analogRead(PIN_SENSOR);
-  digitalWrite(PIN_BEAM, HIGH);
-  delay(4);
-  beamOn = analogRead(PIN_SENSOR);
-  beamDiff = beamOn - beamOff;
+
+// ---------------- eshik sezgichi ----------------
+// Kontakt ulangan (LOW) = eshik yopiq. Sezgich ulanmagan bo'lsa pin doim HIGH bo'ladi,
+// shuning uchun funksiya faqat bir marta "yopiq" ko'rilgandan keyin ishga tushadi.
+bool doorPresent = false;   // sezgich bormi (kamida 1 marta yopiq ko'rilgan)
+bool doorClosed = false;    // barqaror holat
+bool doorRaw = false;
+unsigned long doorChangeAt = 0;
+unsigned long doorClosedAt = 0;
+const char NOTE_NAME[7][4] = {"do", "re", "mi", "fa", "sol", "lya", "si"};
+
+void outDigit(int d) {
+  bt.print(F("Raqam: ")); bt.print(d); bt.print(F(" (")); bt.print(NOTE_NAME[d - 1]); bt.println(F(")"));
+  Serial.print(F("Raqam: ")); Serial.print(d); Serial.print(F(" (")); Serial.print(NOTE_NAME[d - 1]); Serial.println(F(")"));
 }
-void beamCalibrate() {
-  long sum = 0, sumOn = 0;
-  for (byte i = 0; i < 16; i++) { beamMeasure(); sum += beamDiff; sumOn += beamOn; delay(10); }
-  beamBase = (int)(sum / 16);
-  beamOnBase = (int)(sumOn / 16);
-  outNum(F("Panel yorug'ligi: "), beamOnBase);
-  beamCutRun = 0;
-  outNum(F("Nur kuchi: "), beamBase);
-  if (beamOnBase < 40) out(F("DIQQAT: panel yorug'lik sezmayapti! Ulanishini tekshiring"));
+void outTime(const __FlashStringHelper* s, unsigned long sec) {
+  bt.print(s); Serial.print(s);
+  unsigned long m = sec / 60UL, ss = sec % 60UL;
+  bt.print(m); bt.print(F(" daq ")); bt.print(ss); bt.println(F(" s"));
+  Serial.print(m); Serial.print(F(" daq ")); Serial.print(ss); Serial.println(F(" s"));
 }
 
 // ---------------- holatlar ----------------
@@ -231,11 +206,11 @@ void printStatus() {
     case SETCODE: out(F("HOLAT: YANGI KOD")); break;
   }
   out(armed ? F("Qo'riqlash: YOQILGAN") : F("Qo'riqlash: O'CHIQ"));
-  beamMeasure();
-  outNum(F("Panel (ko'k yoniq): "), beamOn);
-  outNum(F("Panel (ko'k o'chiq): "), beamOff);
-  outNum(F("Nur hozir: "), beamDiff);
-  outNum(F("Nur asosiy: "), beamBase);
+  if (!doorPresent) out(F("Eshik sezgichi: ulanmagan (A1)"));
+  else out(doorClosed ? F("Eshik: YOPIQ") : F("Eshik: OCHIQ"));
+  outNum(F("Xato urinishlar: "), wrongCount);
+  out(ledsOn ? F("Chiroqlar animatsiyasi: YONIQ") : F("Chiroqlar animatsiyasi: O'CHIQ"));
+  outTime(F("Ishlayapti: "), millis() / 1000UL);
 }
 
 void goLocked() {
@@ -261,7 +236,7 @@ void goAlarm(AlarmWhy why) {
   state = ALARM; alarmWhy = why; stateTime = millis(); pos = 0;
   greens(0);
   vib(true);
-  if (why == WHY_BEAM) { out(F("DIQQAT! NUR KESILDI - SIRENA!")); logAdd(EV_ALARM_BEAM); }
+  if (why == WHY_DOOR) { out(F("DIQQAT! ESHIK KODSIZ OCHILDI - SIRENA!")); logAdd(EV_ALARM_DOOR); }
   else if (why == WHY_PHONE) { out(F("TELEFONDAN SIRENA YOQILDI!")); logAdd(EV_ALARM_PHONE); }
   else { out(F("DIQQAT! 3 marta xato kod - SIRENA!")); logAdd(EV_ALARM_WRONG); }
 }
@@ -279,7 +254,6 @@ void setArmed(bool on) {
     out(F("Qo'riqlash 3 soniyadan keyin yoqiladi..."));
     for (byte i = 0; i < 3; i++) { greens(3 - i); beep(1500, 80); delay(900); }
     greens(0);
-    if (BEAM_ENABLED) beamCalibrate();
     armed = true;
     beep(2000, 60); beep(2600, 120);
     out(F("Qo'riqlash YOQILDI"));
@@ -323,7 +297,8 @@ void finishCode(const byte* c) {
 void enterDigit() {
   if (state == OPEN) return;
   entered[pos++] = (byte)digitNow;
-  outNum(F("Raqam kiritildi. Jami: "), pos);
+  bt.print(F("Kiritildi: ")); bt.print(pos); bt.println(F(" / 3"));
+  Serial.print(F("Kiritildi: ")); Serial.print(pos); Serial.println(F(" / 3"));
   beep(1200, 50);
   if (state != ALARM) greens(pos);
   lastInput = millis();
@@ -353,7 +328,6 @@ void onOk() {
   enterDigit();
 }
 
-bool ledsOn = true;   // oddiy holatdagi chiroqlar animatsiyasi
 
 void stopAlarmByButton() {
   noTone(PIN_SPK); vib(false); light(false);
@@ -393,9 +367,9 @@ void printHelp() {
   out(F("ARM      - qo'riqlashni yoqish"));
   out(F("OFF 351  - qo'riqlashni o'chirish"));
   out(F("HOLAT    - hozirgi holat"));
-  out(F("PANEL    - quyosh paneli sinovi (10 s)"));
   out(F("LOG      - oxirgi 8 voqea"));
   out(F("CHIROQ   - ichki chiroq"));
+  out(F("ESHIK    - eshik sezgichi holati"));
   out(F("TOPISH   - seyf ovoz beradi"));
   out(F("SIRENA   - vahima signali"));
   out(F("KOD 351 624 - kodni almashtirish"));
@@ -422,9 +396,9 @@ void processLine(char* line) {
   else if (strcmp(line, "ARM") == 0) { if (state != ALARM) setArmed(true); }
   else if (strcmp(line, "YOP") == 0) { if (state == OPEN) goLocked(); else printStatus(); }
   else if (strcmp(line, "LOG") == 0) printLog();
-  else if (strcmp(line, "PANEL") == 0) {
-    out(F("Panel 10 soniya o'lchanadi. Qo'l bilan to'sib ko'ring:"));
-    for (byte i = 0; i < 30; i++) { beamMeasure(); outNum(F("Panel: "), beamOn); delay(300); }
+  else if (strcmp(line, "ESHIK") == 0) {
+    if (!doorPresent) out(F("Eshik sezgichi ulanmagan: A1 ni knopka/o'chirgich orqali GND ga ulang"));
+    else out(doorClosed ? F("Eshik: YOPIQ") : F("Eshik: OCHIQ"));
   }
   else if (strcmp(line, "CHIROQ") == 0) {
     if (state == ALARM) return;
@@ -515,6 +489,38 @@ void ledTick(unsigned long now) {
   }
 }
 
+void doorTick() {
+  bool raw = digitalRead(PIN_DOOR) == LOW;          // LOW = kontakt ulangan = yopiq
+  unsigned long now = millis();
+  if (raw != doorRaw) { doorRaw = raw; doorChangeAt = now; }
+  if (now - doorChangeAt < 300UL || raw == doorClosed) {
+    // ochiq seyf eshigi yopilib 2 s tursa - o'zi qulflanadi
+    if (doorPresent && doorClosed && state == OPEN && doorClosedAt && now - doorClosedAt > 2000UL) {
+      doorClosedAt = 0; out(F("Eshik yopildi - seyf qulflanadi")); goLocked();
+    }
+    return;
+  }
+  doorClosed = raw;
+  if (!doorPresent) {
+    if (doorClosed) { doorPresent = true; out(F("Eshik sezgichi topildi: eshik YOPIQ")); }
+    return;
+  }
+  if (doorClosed) {
+    out(F("Eshik YOPILDI"));
+    doorClosedAt = (state == OPEN) ? now : 0;
+    return;
+  }
+  doorClosedAt = 0;
+  if (state == OPEN || state == SETCODE) { out(F("Eshik ochildi")); return; }
+  if (state == ALARM) return;
+  // seyf qulflangan, lekin eshik ochildi
+  if (armed) { goAlarm(WHY_DOOR); return; }
+  out(F("DIQQAT: eshik KODSIZ ochildi!"));
+  logAdd(EV_DOOR_FORCED);
+  for (byte i = 0; i < 3; i++) { reds(3); beep(2400, 120); reds(0); delay(80); }
+  reds(wrongCount > 3 ? 3 : wrongCount);
+}
+
 // ---------------- asosiy ----------------
 void setup() {
   pinMode(PIN_BT_STATE, INPUT_PULLUP);   // sim ulanmagan bo'lsa doim HIGH -> faqat 1 marta chiqadi
@@ -524,18 +530,18 @@ void setup() {
   pinMode(PIN_SPK, OUTPUT);
   pinMode(PIN_LIGHT, OUTPUT);
   pinMode(PIN_VIB, OUTPUT);
-  pinMode(PIN_BEAM, OUTPUT);
+  pinMode(PIN_DOOR, INPUT_PULLUP);
   for (byte i = 0; i < 3; i++) { pinMode(GREEN[i], OUTPUT); pinMode(RED[i], OUTPUT); }
   Serial.begin(9600);
   bt.begin(9600);
   loadCode();
   digitNow = potDigit();
-  digitalWrite(PIN_BEAM, HIGH);
   light(true);
   melodyStart();
   buzz(300);                     // vibromotor sinovi: yoqilganda 0,3 s titraydi
   light(false);
-  out(F("QO'RIQCHI SEYF tayyor. Kod: buragich + sariq knopka."));
+  out(F("QO'RIQCHI SEYF v8 tayyor. Kod: buragich + sariq knopka."));
+  out(F("Buyruqlar ro'yxati: YORDAM"));
   stateTime = millis();
 }
 
@@ -546,7 +552,7 @@ void loop() {
   int d = potDigit();
   if (d != digitNow) {
     digitNow = d;
-    if (state != OPEN) { digitSound(digitNow); outNum(F("Raqam: "), digitNow); lastInput = millis(); }
+    if (state != OPEN) { digitSound(digitNow); outDigit(digitNow); lastInput = millis(); }
   }
 
   // knopkalar
@@ -574,25 +580,8 @@ void loop() {
   readStream(bt, lineBt, lenBt, lastBt);
   readStream(Serial, lineUsb, lenUsb, lastUsb);
 
-  // nur  (vaqtni yangidan olamiz: yuqoridagi amallar holatni o'zgartirgan bo'lishi mumkin)
-  now = millis();
-  if (now - beamLast >= BEAM_PERIOD) {
-    beamLast = now;
-    if (BEAM_ENABLED && armed && state != OPEN && state != ALARM) {
-      beamMeasure();
-      bool cut = false;
-      if (beamBase >= 30 && beamDiff < beamBase / 2) cut = true;                 // kuchli nur manbai kesildi
-      if (beamOnBase >= 40 && beamOn < beamOnBase - beamOnBase * 3 / 10) cut = true;  // panelga soya tushdi (-30%)
-      if (cut) {
-        if (++beamCutRun >= BEAM_CUT_COUNT) goAlarm(WHY_BEAM);
-      } else {
-        beamCutRun = 0;
-        // xona yorug'ligi sekin o'zgarsa (bulut, chiroq) - asosni sekin moslaymiz (~1 s da 1/32)
-        static byte adapt = 0;
-        if (++adapt >= 33) { adapt = 0; beamOnBase += (beamOn - beamOnBase) / 32; }
-      }
-    } else digitalWrite(PIN_BEAM, HIGH);
-  }
+  // eshik sezgichi
+  doorTick();
 
   // holat taymerlari
   now = millis();
