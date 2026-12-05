@@ -23,10 +23,12 @@
     * To'g'ri kod  -> seyf OCHILADI: kuy, ichki chiroq, yashil "to'lqin".
       Ochiq paytda SARIQ knopka -> seyf yopiladi. 20 soniyadan keyin o'zi yopiladi.
     * Noto'g'ri kod -> qizil LED yonadi, titraydi. 3 marta xato -> SIRENA (30 s).
-    * KO'K knopka (qisqa) - QO'RIQLASH yoqiladi/o'chadi. Yoqilganda nur kuzatiladi:
-      nur kesilsa -> SIRENA. Sirenani faqat to'g'ri kod to'xtatadi.
-      Qo'riqlashni o'chirish ham faqat seyf ochiq paytda mumkin.
-    * Seyf ochiq paytda KO'K knopkani 2 soniya bosib turing -> YANGI KOD kiritish.
+    * KO'K knopka:
+      - sirena chalayotganda (qisqa yoki uzun) -> SIRENA O'CHADI va qo'riqlash o'chadi;
+      - seyf yopiq, qisqa bosish -> chiroqlar animatsiyasi O'CHADI / qayta YONADI;
+      - seyf yopiq, 2 soniya bosib turish -> QO'RIQLASH yoqiladi / o'chadi;
+      - seyf ochiq, qisqa bosish -> qo'riqlash yoqiladi / o'chadi;
+      - seyf ochiq, 2 soniya bosib turish -> YANGI KOD kiritish.
 
   Telefondan (Serial Bluetooth Terminal, HC-05 ga ulanib):
     351          - kodni yuborish (seyfni ochish, sirenani to'xtatish)
@@ -56,6 +58,8 @@ SoftwareSerial bt(10, 11);
 
 // ---------------- sozlamalar ----------------
 // Buragichda raqamlar orasidagi "ushlab turish" chegarasi (titrashga qarshi)
+// Quyosh paneli olib tashlangan: nur qo'riqchisi o'chiq. Panelni qayta ulasangiz true qiling.
+const bool BEAM_ENABLED = false;
 const int POT_HYST = 14;
 const int POT_ZONES = 21;   // 3 aylanish x 7 raqam
 const byte DIGITS = 7;      // raqamlar 1..7 (do..si)
@@ -273,7 +277,7 @@ void setArmed(bool on) {
     out(F("Qo'riqlash 3 soniyadan keyin yoqiladi..."));
     for (byte i = 0; i < 3; i++) { greens(3 - i); beep(1500, 80); delay(900); }
     greens(0);
-    beamCalibrate();
+    if (BEAM_ENABLED) beamCalibrate();
     armed = true;
     beep(2000, 60); beep(2600, 120);
     out(F("Qo'riqlash YOQILDI"));
@@ -346,14 +350,31 @@ void onOk() {
   enterDigit();
 }
 
+bool ledsOn = true;   // oddiy holatdagi chiroqlar animatsiyasi
+
+void stopAlarmByButton() {
+  noTone(PIN_SPK); vib(false); light(false);
+  wrongCount = 0;
+  armed = false;
+  out(F("Sirena KO'K knopka bilan o'chirildi"));
+  logAdd(EV_DISARM);
+  goLocked();
+}
+
 void onArmShort() {
-  if (state == ALARM) { beep(200, 120); return; }       // sirenani bu knopka to'xtatmaydi
-  if (!armed) { setArmed(true); return; }
-  if (state == OPEN) setArmed(false);                     // o'chirish faqat ochiq seyfda
-  else { out(F("Qo'riqlashni o'chirish uchun avval kodni tering")); beep(300, 150); }
+  if (state == ALARM) { stopAlarmByButton(); return; }
+  if (state == OPEN) { setArmed(!armed); return; }
+  if (state == LOCKED) {
+    ledsOn = !ledsOn;
+    if (!ledsOn) line5(0);
+    out(ledsOn ? F("Chiroqlar animatsiyasi YONDI") : F("Chiroqlar animatsiyasi O'CHDI"));
+    beep(ledsOn ? 1800 : 900, 70);
+  }
 }
 
 void onArmLong() {
+  if (state == ALARM) { stopAlarmByButton(); return; }
+  if (state == LOCKED) { setArmed(!armed); return; }
   if (state == OPEN) {
     state = SETCODE; stateTime = millis(); pos = 0; greens(0);
     out(F("YANGI KOD: buragich + sariq knopka bilan 3 ta raqam"));
@@ -481,6 +502,7 @@ void ledTick(unsigned long now) {
   if (state == SETCODE) { greens(pos); reds(0); return; }
   if (pos > 0 || now - lastInput < 4000UL) { greens(pos); reds(wrongCount > 3 ? 3 : wrongCount); return; }
   digitalWrite(13, LOW);
+  if (!ledsOn) { line5(0); return; }
   if (armed) {
     line5((now % 2000UL) < 300UL ? 0x1F : 0);
   } else {
@@ -552,7 +574,7 @@ void loop() {
   now = millis();
   if (now - beamLast >= BEAM_PERIOD) {
     beamLast = now;
-    if (armed && state != OPEN && state != ALARM) {
+    if (BEAM_ENABLED && armed && state != OPEN && state != ALARM) {
       beamMeasure();
       bool cut = false;
       if (beamBase >= 30 && beamDiff < beamBase / 2) cut = true;                 // kuchli nur manbai kesildi
