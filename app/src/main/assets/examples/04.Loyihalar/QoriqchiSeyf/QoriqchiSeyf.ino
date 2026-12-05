@@ -6,6 +6,7 @@
               Chetki oyoqlari: 5V va GND (I50 = 5V, I51 = A7, I52 -> sim -> GND)
     A0      - SARIQ knopka (raqamni tasdiqlash), ikkinchi oyog'i GND
     A2      - KO'K knopka (qo'riqlashni yoqish/o'chirish), ikkinchi oyog'i GND
+              (A2 ishlamasa: simni D4 ga ulang - ikkalasi ham ishlaydi)
     D5,D6,D7  - 3 ta yashil LED (kod qancha terilgani)
     D8,D12,D13- 3 ta qizil LED (xato urinishlar)
     D9      - dinamik (T1 tranzistor orqali)
@@ -46,6 +47,7 @@ const byte PIN_POT = A7;       // buragich
 const byte PIN_BT_STATE = 2;   // HC-05 STATE: telefon ulanganda HIGH
 const byte PIN_BTN_OK = A0;    // sariq
 const byte PIN_BTN_ARM = A2;   // ko'k
+const byte PIN_BTN_ARM2 = 4;   // ko'k (zaxira oyoq: A2 ishlamasa simni D4 ga ulang)
 const byte PIN_SPK = 9;        // T1
 const byte PIN_LIGHT = A4;     // T2
 const byte PIN_VIB = A3;       // T3
@@ -333,6 +335,7 @@ void enterDigit() {
 // 0 = hech narsa, 1 = qisqa bosish, 2 = uzun bosish
 byte readBtn(Btn& b) {
   bool s = digitalRead(b.pin);
+  if (b.pin == PIN_BTN_ARM && digitalRead(PIN_BTN_ARM2) == LOW) s = LOW;
   unsigned long now = millis();
   byte ev = 0;
   if (s != b.raw) { b.raw = s; b.changeAt = now; }
@@ -517,6 +520,7 @@ void setup() {
   pinMode(PIN_BT_STATE, INPUT_PULLUP);   // sim ulanmagan bo'lsa doim HIGH -> faqat 1 marta chiqadi
   pinMode(PIN_BTN_OK, INPUT_PULLUP);
   pinMode(PIN_BTN_ARM, INPUT_PULLUP);
+  pinMode(PIN_BTN_ARM2, INPUT_PULLUP);
   pinMode(PIN_SPK, OUTPUT);
   pinMode(PIN_LIGHT, OUTPUT);
   pinMode(PIN_VIB, OUTPUT);
