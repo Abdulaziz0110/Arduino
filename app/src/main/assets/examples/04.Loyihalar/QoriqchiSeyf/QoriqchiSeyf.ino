@@ -443,12 +443,17 @@ void processLine(char* line) {
   else if (line[0]) out(F("Noma'lum buyruq. YORDAM deb yozing"));
 }
 
-void readStream(Stream& s, char* buf, byte& len) {
+// Buyruq Enter (\n yoki \r) bilan tugaydi. Telefon ilovasida "qator oxiri" o'chiq bo'lsa ham
+// ishlashi uchun: 0,4 s davomida yangi belgi kelmasa, yig'ilgan matn buyruq deb olinadi.
+unsigned long lastBt = 0, lastUsb = 0;
+void readStream(Stream& s, char* buf, byte& len, unsigned long& lastAt) {
   while (s.available()) {
     char c = (char)s.read();
+    lastAt = millis();
     if (c == '\n' || c == '\r') { if (len) { buf[len] = 0; processLine(buf); len = 0; } }
     else if (len < 23) buf[len++] = c;
   }
+  if (len && millis() - lastAt > 400UL) { buf[len] = 0; processLine(buf); len = 0; }
 }
 
 // ---------------- sirena (bloklamaydigan) ----------------
@@ -540,8 +545,8 @@ void loop() {
     btWas = btNow;
   }
   // telefon
-  readStream(bt, lineBt, lenBt);
-  readStream(Serial, lineUsb, lenUsb);
+  readStream(bt, lineBt, lenBt, lastBt);
+  readStream(Serial, lineUsb, lenUsb, lastUsb);
 
   // nur  (vaqtni yangidan olamiz: yuqoridagi amallar holatni o'zgartirgan bo'lishi mumkin)
   now = millis();
