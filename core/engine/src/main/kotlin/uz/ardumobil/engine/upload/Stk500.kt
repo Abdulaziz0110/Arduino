@@ -83,8 +83,7 @@ class Stk500Uploader(private val link: SerialLink) {
             link.write(byteArrayOf(STK_GET_SYNC, CRC_EOP))
             val n = readExact(buf, 2, 300)
             if (n == 2 && buf[0] == STK_INSYNC && buf[1] == STK_OK) {
-                // ikkinchi marta ham tekshiramiz - bufer toza bo'lsin
-                drainAll()
+                settle()
                 return
             }
             if (attempt == 4) {
@@ -100,6 +99,28 @@ class Stk500Uploader(private val link: SerialLink) {
         )
     }
 
+    /**
+     * Oldingi GET_SYNC larga kechikib kelgan javoblar (14 10 14 10 ...) keyingi buyruq javobiga
+     * aralashib ketmasligi uchun: biroz kutib tozalaymiz va "toza" sinxronni tasdiqlaymiz.
+     * (Eski Nano bootloaderi yoqilish paytida bir nechta so'rovga birdan javob beradi.)
+     */
+    private fun settle() {
+        val buf = ByteArray(2)
+        val extra = ByteArray(1)
+        for (i in 0 until 4) {
+            link.sleep(80)
+            drainAll()
+            link.write(byteArrayOf(STK_GET_SYNC, CRC_EOP))
+            val n = readExact(buf, 2, 400)
+            if (n == 2 && buf[0] == STK_INSYNC && buf[1] == STK_OK) {
+                // javobdan keyin ortiqcha bayt kelmasa - bufer toza
+                if (readExact(extra, 1, 60) == 0) return
+            }
+        }
+        link.sleep(80)
+        drainAll()
+    }
+
     private fun loadAddress(byteAddr: Int) {
         val w = byteAddr / 2
         command(byteArrayOf(STK_LOAD_ADDRESS, (w and 0xFF).toByte(), ((w shr 8) and 0xFF).toByte()), 0)
@@ -113,6 +134,12 @@ class Stk500Uploader(private val link: SerialLink) {
         link.write(pkt)
         val head = ByteArray(1)
         if (readExact(head, 1, timeoutMs) != 1) throw UploadException("Plata javob bermadi (buyruq 0x%02X)".format(body[0]))
+        // oldingi sinxron so'rovlardan qolgan yolg'iz OK baytlarni o'tkazib yuboramiz
+        var skipped = 0
+        while (head[0] == STK_OK && skipped < 8) {
+            if (readExact(head, 1, timeoutMs) != 1) throw UploadException("Plata javob bermadi (buyruq 0x%02X)".format(body[0]))
+            skipped++
+        }
         if (head[0] != STK_INSYNC) throw UploadException("Plata bilan sinxron yo'qoldi (0x%02X, buyruq 0x%02X)".format(head[0], body[0]))
         val ans = ByteArray(answerLen)
         if (answerLen > 0 && readExact(ans, answerLen, timeoutMs) != answerLen) throw UploadException("Javob to'liq kelmadi")
