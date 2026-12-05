@@ -17,9 +17,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-      SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-      SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+      SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+      SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
       BUILD_NUMBER: ${{ github.run_number }}
 
     steps:
@@ -84,24 +83,20 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Create signing key (first run only)
+      - name: Decode signing key from secrets
         shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
           set -euo pipefail
-          if [ ! -f signing/release.jks ]; then
-            mkdir -p signing
-            PASS="${SIGNING_STORE_PASSWORD:-ardumobil}"
-            KPASS="${SIGNING_KEY_PASSWORD:-ardumobil}"
-            ALIAS="${SIGNING_KEY_ALIAS:-ardumobil}"
-            keytool -genkeypair -v -keystore signing/release.jks -alias "$ALIAS" \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$PASS" -keypass "$KPASS" -dname "CN=ArduMobil, O=ArduMobil, C=UZ"
-            git add signing/release.jks
-            git commit -m "Add signing key [skip ci]"
-            git push
-          else
-            echo "Signing key exists"
+          if [ -z "${KEYSTORE_B64:-}" ] || [ -z "${SIGNING_STORE_PASSWORD:-}" ]; then
+            echo "::error::Secrets KEYSTORE_B64 and SIGNING_PASSWORD are required (Settings > Secrets and variables > Actions)"
+            exit 1
           fi
+          mkdir -p signing
+          echo "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > signing/release.jks
+          keytool -list -keystore signing/release.jks -storepass "$SIGNING_STORE_PASSWORD" > /dev/null
+          echo "Signing key OK"
 
       - name: Check bundled toolchain
         shell: bash
@@ -124,6 +119,18 @@ jobs:
           name: ArduMobil-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release (in-app update)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="v1.0.${BUILD_NUMBER}"
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          cp "$APK" "ArduMobil-${TAG}.apk"
+          NOTES=$(git log -1 --pretty=%B | grep -v -E '^(Co-Authored-By|Claude-Session):' | sed '/^$/N;/^\n$/D')
+          gh release create "$TAG" "ArduMobil-${TAG}.apk" --title "ArduMobil ${TAG}" --notes "$NOTES" --target "$GITHUB_SHA"
 
       - name: Install test tools (avr-gcc, qemu)
         if: always()

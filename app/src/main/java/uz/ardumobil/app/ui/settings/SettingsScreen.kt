@@ -36,6 +36,7 @@ import uz.ardumobil.app.BuildConfig
 import uz.ardumobil.app.R
 import uz.ardumobil.app.core.AppContainer
 import uz.ardumobil.app.core.ToolchainInstaller
+import uz.ardumobil.app.core.UpdateState
 import uz.ardumobil.app.ui.common.BackTopBar
 import uz.ardumobil.engine.compile.Boards
 import kotlin.math.roundToInt
@@ -100,6 +101,19 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 fontSize = 13.sp,
             )
             Button(onClick = { container.ensureToolchain(force = true) }) { Text(stringResource(R.string.set_reinstall)) }
+            HorizontalDivider()
+            Section(stringResource(R.string.set_updates))
+            val upd by container.updater.state.collectAsState()
+            Text(stringResource(R.string.upd_current, BuildConfig.VERSION_NAME), fontSize = 13.sp)
+            Text(
+                when (upd) {
+                    UpdateState.Checking -> stringResource(R.string.upd_checking)
+                    UpdateState.UpToDate -> stringResource(R.string.upd_up_to_date)
+                    else -> ""
+                },
+                fontSize = 13.sp,
+            )
+            OutlinedButton(onClick = { container.updater.check(manual = true) }) { Text(stringResource(R.string.upd_check)) }
             HorizontalDivider()
             Section(stringResource(R.string.set_about))
             Text(stringResource(R.string.about_text, BuildConfig.VERSION_NAME), fontSize = 13.sp)

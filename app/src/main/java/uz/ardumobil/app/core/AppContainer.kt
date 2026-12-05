@@ -25,6 +25,7 @@ class AppContainer(val app: Application) {
     val usbPorts = UsbPorts(app)
     val serialHub = SerialHub(usbPorts, scope)
     val compiler = CompilerService(app, this)
+    val updater = Updater(app, scope)
 
     private val _toolchain = MutableStateFlow(installer.currentState())
     val toolchain: StateFlow<ToolchainInstaller.State> = _toolchain.asStateFlow()

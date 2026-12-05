@@ -127,6 +127,25 @@
     <string name="set_verify">Yuklagandan keyin tekshirish</string>
     <string name="about_text">ArduMobil %1$s\n\nKompilyator: avr-gcc 7.3.0 + avr-libc 2.0 (telefon ichida ishlaydi, internet kerak emas).\nArduino yadrosi: ArduinoCore-avr 1.8.6.\nUSB drayverlar ilova ichida: CH340/CH341, FTDI, CP210x, PL2303, CDC (asl Uno).\nYuklash: STK500 (optiboot va eski Nano bootloader).\n\nNano ni telefonga OTG adapter orqali ulang.</string>
 
+    <!-- yangilanish -->
+    <string name="set_updates">Yangilanish</string>
+    <string name="upd_available_title">Yangi versiya: %1$s</string>
+    <string name="upd_available_text">Yuklab olish hajmi: taxminan %1$d MB. Sketchlaringiz saqlanib qoladi.</string>
+    <string name="upd_update">Yangilash</string>
+    <string name="upd_later">Keyinroq</string>
+    <string name="upd_downloading">Yuklab olinmoqda…</string>
+    <string name="upd_percent">%1$d%%</string>
+    <string name="upd_ready_title">O\'rnatishga tayyor</string>
+    <string name="upd_ready_text">\"O\'rnatish\" ni bosing, keyin Android oynasida tasdiqlang.</string>
+    <string name="upd_need_permission">Bir martalik ruxsat kerak: ochilgan sozlamada \"Shu manbadan o\'rnatishga ruxsat\" ni yoqing, orqaga qaytib yana \"O\'rnatish\" ni bosing.</string>
+    <string name="upd_install">O\'rnatish</string>
+    <string name="upd_failed_title">Yangilanish xatosi</string>
+    <string name="upd_failed_text">Internetni tekshiring. Tafsilot: %1$s</string>
+    <string name="upd_current">Joriy versiya: %1$s</string>
+    <string name="upd_checking">Tekshirilmoqda…</string>
+    <string name="upd_up_to_date">Sizda eng oxirgi versiya</string>
+    <string name="upd_check">Yangilanishni tekshirish</string>
+
     <!-- toolchain -->
     <string name="tc_installing">Kompilyator tayyorlanmoqda (birinchi ishga tushirishda bir marta)…</string>
     <string name="tc_not_installed">Kompilyator o\'rnatilmagan</string>

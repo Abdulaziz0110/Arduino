@@ -1,6 +1,7 @@
 package uz.ardumobil.app.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -8,6 +9,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import uz.ardumobil.app.core.AppContainer
+import uz.ardumobil.app.ui.common.UpdateDialog
 import uz.ardumobil.app.ui.editor.EditorScreen
 import uz.ardumobil.app.ui.editor.EditorViewModel
 import uz.ardumobil.app.ui.libraries.LibrariesScreen
@@ -29,6 +31,8 @@ object Routes {
 fun AppNav(container: AppContainer) {
     val nav = rememberNavController()
     val vm: EditorViewModel = viewModel(factory = viewModelFactory { initializer { EditorViewModel(container) } })
+    LaunchedEffect(Unit) { container.updater.check(manual = false) }
+    UpdateDialog(container.updater)
     NavHost(navController = nav, startDestination = Routes.EDITOR) {
         composable(Routes.EDITOR) {
             EditorScreen(
